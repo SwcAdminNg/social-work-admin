@@ -50,7 +50,7 @@ function toQuestionPayload(question: GeneratedQuizQuestion, orderIndex: number):
 
 const PROVIDER_MODELS: Record<"GEMINI" | "OPENAI" | "DEEPSEEK", { id: string; label: string }[]> = {
   DEEPSEEK: [
-    { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash" },
+    { id: "deepseek-flash", label: "DeepSeek Flash" },
     { id: "deepseek-reasoner", label: "DeepSeek Reasoner" },
   ],
   OPENAI: [
@@ -78,7 +78,7 @@ export function QuizAiAutocomplete({
   const [file, setFile] = useState<File | null>(null);
   const [prompt, setPrompt] = useState("");
   const [provider, setProvider] = useState<"GEMINI" | "OPENAI" | "DEEPSEEK">("DEEPSEEK");
-  const [model, setModel] = useState<string>("deepseek-v4-flash");
+  const [model, setModel] = useState<string>("deepseek-flash");
   const [questionCount, setQuestionCount] = useState("10");
   const [optionsPerQuestion, setOptionsPerQuestion] = useState("4");
   const [persist, setPersist] = useState(true);
