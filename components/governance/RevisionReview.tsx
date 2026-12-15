@@ -29,8 +29,6 @@ import {
   getRevisionComments,
   getRevisionDiff,
   getRevisionEvidence,
-  getRevisionPreview,
-  getRevisionTree,
 } from "@/lib/api/governance-client";
 import type {
   GovernanceRevision,
@@ -44,6 +42,7 @@ import { Avatar, Badge, DashboardCard, formatDate, humanize, riskTone } from "./
 import { UserSearchSelect, type SelectedUser } from "./SearchSelects";
 import { Menu, type MenuItem } from "@/components/ui/overlays";
 import { Button } from "@/components/ui/primitives";
+import { RevisionPreview } from "./RevisionPreview";
 import { RevisionActionDialog, stageName, type RevisionDialogAction } from "./RevisionActionDialog";
 import { DatePicker, formatValue } from "@/components/ui/date-picker";
 
@@ -52,8 +51,6 @@ type Tab = "diff" | "timeline" | "preview" | "comments" | "evidence";
 export function RevisionReview({ revisionId }: { revisionId: string }) {
   const [revision, setRevision] = useState<GovernanceRevision | null>(null);
   const [diff, setDiff] = useState<RevisionDiffChange[]>([]);
-  const [tree, setTree] = useState<unknown>(null);
-  const [preview, setPreview] = useState<unknown>(null);
   const [comments, setComments] = useState<RevisionComment[]>([]);
   const [evidence, setEvidence] = useState<RevisionEvidence[]>([]);
   const [tab, setTab] = useState<Tab>("diff");
@@ -90,20 +87,6 @@ export function RevisionReview({ revisionId }: { revisionId: string }) {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- revision detail initial load
   }, [revisionId]);
-
-  async function ensurePreview() {
-    if (preview !== null && tree !== null) return;
-    try {
-      const [previewData, treeData] = await Promise.all([
-        getRevisionPreview(revisionId).catch((error) => ({ error: error instanceof Error ? error.message : "Preview unavailable" })),
-        getRevisionTree(revisionId).catch((error) => ({ error: error instanceof Error ? error.message : "Tree unavailable" })),
-      ]);
-      setPreview(previewData);
-      setTree(treeData);
-    } catch {
-      // Individual calls already map to displayable fallbacks.
-    }
-  }
 
   async function runAction(name: string, fn: () => Promise<GovernanceRevision | unknown>, success: string) {
     setActing(name);
@@ -273,15 +256,12 @@ export function RevisionReview({ revisionId }: { revisionId: string }) {
         </DashboardCard>
       )}
 
-      <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-ink-surface self-start">
+      <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-ink-surface self-start">
         {(["diff", "timeline", "preview", "comments", "evidence"] as const).map((key) => (
           <button
             key={key}
             type="button"
-            onClick={() => {
-              setTab(key);
-              if (key === "preview") ensurePreview();
-            }}
+            onClick={() => setTab(key)}
             className={`rounded-lg px-4 py-2 text-sm font-semibold ${
               tab === key ? "bg-white text-brand-600 shadow-sm dark:bg-slate-800 dark:text-brand-400" : "text-slate-500 dark:text-slate-400"
             }`}
@@ -314,10 +294,7 @@ export function RevisionReview({ revisionId }: { revisionId: string }) {
       {tab === "timeline" && <AuditTimeline revision={revision} />}
 
       {tab === "preview" && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <JsonBox title="Learner preview" value={preview} large />
-          <JsonBox title="Editor tree" value={tree} large />
-        </div>
+        <RevisionPreview revision={revision} />
       )}
 
       {tab === "comments" && (
@@ -641,15 +618,4 @@ function ChangedFields({ change }: { change: RevisionDiffChange }) {
 function fieldLabel(field: string): string {
   const words = field.replace(/_/g, " ").replace(/\burl\b/g, "link");
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function JsonBox({ title, value, large = false }: { title: string; value: unknown; large?: boolean }) {
-  return (
-    <div className={`rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-ink-line dark:bg-ink-page ${large ? "min-h-96" : ""}`}>
-      <div className="mb-2 text-xs font-bold uppercase text-slate-500">{title}</div>
-      <pre className="max-h-96 overflow-auto whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-300">
-        {value === undefined ? "-" : JSON.stringify(value, null, 2)}
-      </pre>
-    </div>
-  );
 }

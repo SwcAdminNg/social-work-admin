@@ -1,4 +1,4 @@
-import type { CourseDetail, PaginatedMeta } from "./courses.types";
+import type { PaginatedMeta } from "./courses.types";
 
 export type GovernanceRole =
   | "INSTRUCTOR"
@@ -373,4 +373,3 @@ export interface PaginatedResult<T> {
   meta: PaginatedMeta;
 }
 
-export type RevisionTree = CourseDetail;

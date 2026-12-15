@@ -299,6 +299,14 @@ export const studioApi = {
   listRevisions: (courseId: string) => get<OpenRevisionSummary[]>(`/courses/${courseId}/revisions`),
   getRevision: (id: string) => get<Revision>(`/governance/revisions/${id}`),
   getDiff: (id: string) => get<RevisionDiff>(`/governance/revisions/${id}/diff`),
+  /** Short-lived links to a document in a revision, for anyone who can review it. */
+  getRevisionDocument: (revisionId: string, itemId: string) =>
+    get<{ download_url: string; view_url?: string; file_name: string; mime_type?: string | null; file_size_bytes?: number | null }>(
+      `/governance/revisions/${revisionId}/items/${itemId}/document`,
+    ),
+  /** Browse-mode launch link for an interactive package in a revision. */
+  getRevisionScorm: (revisionId: string, itemId: string) =>
+    get<{ launch_url: string; scorm_version?: string | null; expires_at: string }>(`/governance/revisions/${revisionId}/items/${itemId}/scorm`),
   getPreview: (id: string) => get<{ sections?: unknown[] } & Record<string, unknown>>(`/governance/revisions/${id}/preview`),
   getTree: (id: string) => get<ManagedCourse | { sections?: ManagedCourse["sections"] }>(`/governance/revisions/${id}/tree`),
   submit: (id: string, payload: SubmitPayload) => post<Revision>(`/governance/revisions/${id}/submit`, payload),

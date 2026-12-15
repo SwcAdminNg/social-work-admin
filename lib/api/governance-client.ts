@@ -18,7 +18,6 @@ import type {
   RevisionComment,
   RevisionDiffChange,
   RevisionEvidence,
-  RevisionTree,
   RiskLevel,
   StaffMemberRoles,
   StaffRoleAssignment,
@@ -194,16 +193,6 @@ export async function getRevisionDiff(id: string): Promise<RevisionDiffChange[]>
   const res = await request<RevisionDiffChange[] | { changes?: RevisionDiffChange[] }>(`/api/governance/revisions/${id}/diff`);
   const data = res.data;
   return Array.isArray(data) ? data : (data?.changes ?? []);
-}
-
-export async function getRevisionTree(id: string): Promise<RevisionTree> {
-  const res = await request<RevisionTree>(`/api/governance/revisions/${id}/tree`);
-  return res.data;
-}
-
-export async function getRevisionPreview(id: string): Promise<unknown> {
-  const res = await request<unknown>(`/api/governance/revisions/${id}/preview`);
-  return res.data;
 }
 
 export async function getRevisionComments(id: string): Promise<RevisionComment[]> {
