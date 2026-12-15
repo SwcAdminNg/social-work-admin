@@ -9,9 +9,10 @@ import {
   listCourseVersions,
   openCourseRevision,
   rollbackCourseVersion,
-  submitRevision,
   withdrawRevision,
 } from "@/lib/api/governance-client";
+import { ConfirmDialog } from "@/components/ui/overlays";
+import { RevisionActionDialog } from "@/components/governance/RevisionActionDialog";
 import type { CourseDetail } from "@/lib/api/courses.types";
 import type { CourseVersion } from "@/lib/api/governance.types";
 import { IconSpinner } from "@/components/dashboard/icons";
@@ -27,6 +28,8 @@ export function CourseGovernanceTab({
   const [versions, setVersions] = useState<CourseVersion[]>([]);
   const [loading, setLoading] = useState(false);
   const [acting, setActing] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [rollback, setRollback] = useState<CourseVersion | null>(null);
   const governance = course.governance;
   const openRevision = governance?.open_revision;
 
@@ -71,6 +74,29 @@ export function CourseGovernanceTab({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
+      {submitting && openRevision && (
+        <RevisionActionDialog
+          action="SUBMIT"
+          revision={{ id: openRevision.id }}
+          onClose={() => setSubmitting(false)}
+          onDone={(_, message) => {
+            toast.success(message);
+            onRefresh();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={!!rollback}
+        onOpenChange={(open) => !open && setRollback(null)}
+        title={`Go back to version ${rollback?.version_label ?? rollback?.label ?? ""}?`}
+        description="This starts a new revision with that version's content. Learners see it once it's approved and published."
+        confirmLabel="Start rollback"
+        reason={{ label: "Reason" }}
+        onConfirm={(reason) => {
+          const version = rollback;
+          if (version) return run(`rollback-${version.id}`, () => rollbackCourseVersion(course.id, version.id, reason), "Rollback revision created.");
+        }}
+      />
       <div className="flex flex-col gap-5">
         <DashboardCard className="p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -123,12 +149,7 @@ export function CourseGovernanceTab({
                   <button
                     type="button"
                     disabled={!!acting}
-                    onClick={() => {
-                      const change_summary = window.prompt("Change summary");
-                      if (!change_summary) return;
-                      const reason = window.prompt("Reason") ?? undefined;
-                      run("submit", () => submitRevision(openRevision.id, { change_summary, reason }), "Revision submitted.");
-                    }}
+                    onClick={() => setSubmitting(true)}
                     className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold dark:border-ink-line"
                   >
                     Submit for review
@@ -189,10 +210,7 @@ export function CourseGovernanceTab({
                       <button
                         type="button"
                         disabled={!!acting}
-                        onClick={() => {
-                          const reason = window.prompt(`Rollback to version ${label}? Reason`);
-                          if (reason !== null) run(`rollback-${version.id}`, () => rollbackCourseVersion(course.id, version.id, reason), "Rollback revision created.");
-                        }}
+                        onClick={() => setRollback(version)}
                         className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold dark:border-ink-line"
                       >
                         {acting === `rollback-${version.id}` && <IconSpinner />}

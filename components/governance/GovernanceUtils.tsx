@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { GovernanceRole, StaffRoleAssignment } from "@/lib/api/governance.types";
 
 export const roleOptions = [
   "INSTRUCTOR",
@@ -15,14 +16,33 @@ export const roleOptions = [
 export const roleDetails: Record<(typeof roleOptions)[number], { group: "Authoring" | "Review" | "Approval"; description: string }> = {
   INSTRUCTOR: { group: "Authoring", description: "Teaches and authors course content." },
   CONTENT_DEVELOPER: { group: "Authoring", description: "Builds draft content and submits it for review." },
-  ACADEMIC_REVIEWER: { group: "Review", description: "Reviews course changes for academic quality." },
-  ASSESSMENT_MODERATOR: { group: "Review", description: "Moderates essay marks and assessments." },
-  QA_REVIEWER: { group: "Review", description: "Runs quality checks before approval." },
-  COURSE_LEAD: { group: "Approval", description: "Approves course changes and owns the course." },
-  LEAD_ASSESSOR: { group: "Approval", description: "Signs off final assessment results." },
-  HEAD_OF_LEARNING: { group: "Approval", description: "Final approval on high-risk changes." },
-  PLATFORM_ADMIN: { group: "Approval", description: "Full governance powers across the platform." },
+  ACADEMIC_REVIEWER: { group: "Review", description: "Approves the academic review stage." },
+  ASSESSMENT_MODERATOR: { group: "Review", description: "Approves the assessment stage and moderates essay marks." },
+  QA_REVIEWER: { group: "Review", description: "Approves the quality review stage and small fixes." },
+  COURSE_LEAD: { group: "Approval", description: "Approves the course lead stage and essay results, and can edit the course." },
+  LEAD_ASSESSOR: { group: "Approval", description: "Approves final essay results." },
+  HEAD_OF_LEARNING: { group: "Approval", description: "Gives final approval, and can force-approve in an emergency." },
+  PLATFORM_ADMIN: { group: "Approval", description: "Publishes and archives courses, and manages staff roles. Doesn't approve content." },
 };
+
+/** Together these cover every stage of a course review (the API works out the same thing per person). */
+export const approvalRoles: GovernanceRole[] = [
+  "ACADEMIC_REVIEWER",
+  "ASSESSMENT_MODERATOR",
+  "QA_REVIEWER",
+  "COURSE_LEAD",
+  "HEAD_OF_LEARNING",
+];
+
+/** A grant that counts today: not revoked and not past its expiry. */
+export function isActiveGrant(grant: StaffRoleAssignment): boolean {
+  return !grant.revoked_at && !(grant.expires_at && new Date(grant.expires_at).getTime() <= Date.now());
+}
+
+/** "A", "A and B", "A, B and C". */
+export function listNames(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
 
 const DAY_MS = 86_400_000;
 
@@ -94,7 +114,7 @@ export function humanize(value?: string | null): string {
   return String(value)
     .toLowerCase()
     .split("_")
-    .map((part) => (part === "qa" ? "QA" : part.charAt(0).toUpperCase() + part.slice(1)))
+    .map((part) => (part === "qa" ? "QA" : part === "of" ? "of" : part.charAt(0).toUpperCase() + part.slice(1)))
     .join(" ");
 }
 

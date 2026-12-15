@@ -2,6 +2,22 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowUpCircle,
+  CheckCircle2,
+  CornerUpLeft,
+  Hand,
+  ListChecks,
+  MoreHorizontal,
+  Rocket,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  Undo2,
+  UserPlus,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -9,32 +25,26 @@ import {
   addRevisionEvidenceLink,
   assignRevision,
   claimRevision,
-  decideRevision,
-  discardRevision,
-  forceApproveRevision,
   getRevision,
   getRevisionComments,
   getRevisionDiff,
   getRevisionEvidence,
   getRevisionPreview,
   getRevisionTree,
-  overrideRevisionRisk,
-  publishRevision,
-  submitRevision,
-  withdrawRevision,
 } from "@/lib/api/governance-client";
 import type {
-  DecisionValue,
   GovernanceRevision,
   RevisionAction,
   RevisionComment,
   RevisionDiffChange,
   RevisionEvidence,
-  RiskLevel,
 } from "@/lib/api/governance.types";
 import { IconSpinner } from "@/components/dashboard/icons";
 import { Avatar, Badge, DashboardCard, formatDate, humanize, riskTone } from "./GovernanceUtils";
 import { UserSearchSelect, type SelectedUser } from "./SearchSelects";
+import { Menu, type MenuItem } from "@/components/ui/overlays";
+import { Button } from "@/components/ui/primitives";
+import { RevisionActionDialog, stageName, type RevisionDialogAction } from "./RevisionActionDialog";
 import { DatePicker, formatValue } from "@/components/ui/date-picker";
 
 type Tab = "diff" | "timeline" | "preview" | "comments" | "evidence";
@@ -54,6 +64,7 @@ export function RevisionReview({ revisionId }: { revisionId: string }) {
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignUser, setAssignUser] = useState<SelectedUser | null>(null);
   const [assignDueAt, setAssignDueAt] = useState("");
+  const [dialog, setDialog] = useState<RevisionDialogAction | null>(null);
 
   async function load() {
     setLoading(true);
@@ -109,37 +120,6 @@ export function RevisionReview({ revisionId }: { revisionId: string }) {
     } finally {
       setActing(null);
     }
-  }
-
-  async function handleDecision(decision: DecisionValue) {
-    const comment =
-      decision === "APPROVED"
-        ? window.prompt("Optional comment") ?? undefined
-        : window.prompt("Comment") ?? undefined;
-    if (decision !== "APPROVED" && !comment?.trim()) return;
-    const conditions =
-      decision === "APPROVED_WITH_MINOR_CHANGES"
-        ? window.prompt("Conditions, one per line")?.split("\n").map((c) => c.trim()).filter(Boolean)
-        : undefined;
-    const escalate_to =
-      decision === "ESCALATED" ? (window.prompt("Escalate risk to LOW, MEDIUM, or HIGH", "HIGH") as RiskLevel | null) : undefined;
-    await runAction(
-      decision,
-      () => decideRevision(revisionId, { decision, comment, conditions, escalate_to: escalate_to || undefined }),
-      "Decision saved.",
-    );
-  }
-
-  async function handleSubmitRevision() {
-    const change_summary = window.prompt("Change summary");
-    if (!change_summary?.trim()) return;
-    const reason = window.prompt("Reason") ?? undefined;
-    const declared_risk = window.prompt("Declared risk (LOW, MEDIUM, HIGH)", "LOW") as RiskLevel | null;
-    await runAction(
-      "SUBMIT",
-      () => submitRevision(revisionId, { change_summary, reason, declared_risk: declared_risk || undefined }),
-      "Revision submitted.",
-    );
   }
 
   async function handleAssign(e: React.FormEvent) {
@@ -217,33 +197,48 @@ export function RevisionReview({ revisionId }: { revisionId: string }) {
             </div>
             <h1 className="font-display mt-3 text-xl font-extrabold text-slate-900 dark:text-white">{revision.course_title ?? revision.course_id}</h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Current stage: <span className="font-semibold text-slate-700 dark:text-slate-300">{humanize(revision.current_stage)}</span>
+              {revision.current_stage ? (
+                <>
+                  Waiting for <span className="font-semibold text-slate-700 dark:text-slate-300">{stageName(revision.current_stage)}</span>
+                </>
+              ) : revision.status === "READY_TO_PUBLISH" ? (
+                "Approved and ready to publish."
+              ) : revision.status === "DRAFT" ? (
+                "Not submitted for review yet."
+              ) : null}
             </p>
             {revision.change_summary && <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">{revision.change_summary}</p>}
             {revision.blocked_reason && <p className="mt-3 text-sm font-semibold text-amber-700 dark:text-amber-300">{revision.blocked_reason}</p>}
+            {revision.single_approver_allowed && actions.has("APPROVE") && (
+              <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                One-person approval is on, so you can approve each stage you hold the role for, one after another.
+              </p>
+            )}
           </div>
           <ActionBar
             actions={actions}
             acting={acting}
-            onSubmit={handleSubmitRevision}
-            onWithdraw={() => runAction("WITHDRAW", () => withdrawRevision(revisionId), "Revision withdrawn.")}
-            onDiscard={() => runAction("DISCARD", () => discardRevision(revisionId), "Revision discarded.")}
-            onClaim={() => runAction("CLAIM", () => claimRevision(revisionId), "Revision claimed.")}
+            onClaim={() => runAction("CLAIM", () => claimRevision(revisionId), "It's yours to review.")}
             onAssign={() => setAssignOpen((value) => !value)}
-            onDecision={handleDecision}
-            onForceApprove={() => {
-              const justification = window.prompt("Justification (20+ characters)");
-              if (justification) runAction("FORCE_APPROVE", () => forceApproveRevision(revisionId, justification), "Revision force-approved.");
-            }}
-            onOverrideRisk={() => {
-              const level = window.prompt("New risk level (LOW, MEDIUM, HIGH)", "LOW") as RiskLevel | null;
-              const reason = window.prompt("Reason");
-              if (level && reason) runAction("OVERRIDE_RISK", () => overrideRevisionRisk(revisionId, level, reason), "Risk updated.");
-            }}
-            onPublish={() => runAction("PUBLISH", () => publishRevision(revisionId), "Revision published.")}
+            onOpen={setDialog}
           />
         </div>
+        <StageProgress revision={revision} />
       </DashboardCard>
+
+      {dialog && (
+        <RevisionActionDialog
+          key={dialog}
+          action={dialog}
+          revision={revision}
+          onClose={() => setDialog(null)}
+          onDone={(updated, message) => {
+            if (updated?.id) setRevision(updated);
+            else load();
+            toast.success(message);
+          }}
+        />
+      )}
 
       {assignOpen && actions.has("ASSIGN_REVIEWER") && (
         <DashboardCard className="p-5">
@@ -291,7 +286,7 @@ export function RevisionReview({ revisionId }: { revisionId: string }) {
               tab === key ? "bg-white text-brand-600 shadow-sm dark:bg-slate-800 dark:text-brand-400" : "text-slate-500 dark:text-slate-400"
             }`}
           >
-            {humanize(key)}
+            {key === "diff" ? "Changes" : humanize(key)}
           </button>
         ))}
       </div>
@@ -309,11 +304,7 @@ export function RevisionReview({ revisionId }: { revisionId: string }) {
                   <span className="text-xs font-semibold uppercase text-slate-400">{humanize(change.entity)}</span>
                 </div>
                 <h3 className="font-display mt-2 text-sm font-bold text-slate-900 dark:text-white">{change.label}</h3>
-                {change.fields && <p className="mt-1 text-xs text-slate-500">Fields: {change.fields.join(", ")}</p>}
-                <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                  <JsonBox title="Before" value={change.before} />
-                  <JsonBox title="After" value={change.after} />
-                </div>
+                <ChangedFields change={change} />
               </div>
             ))
           )}
@@ -485,70 +476,171 @@ function AuditTimeline({ revision }: { revision: GovernanceRevision }) {
   );
 }
 
+/** Where this round stands: every stage in order, with who decided it or who has it. */
+function StageProgress({ revision }: { revision: GovernanceRevision }) {
+  const stages = (revision.stages ?? [])
+    .filter((s) => s.status !== "SUPERSEDED" && (!revision.round || s.round === revision.round))
+    .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+  if (!stages.length) return null;
+  const isDone = (status?: string | null) => status === "APPROVED" || status === "APPROVED_WITH_CONDITIONS" || status === "SKIPPED";
+  const done = stages.filter((s) => isDone(s.status)).length;
+
+  return (
+    <div className="mt-5 border-t border-slate-100 pt-4 dark:border-ink-line">
+      <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        {done} of {stages.length} stages complete
+      </p>
+      <ol className="mt-3 grid gap-x-3 gap-y-4 sm:auto-cols-fr sm:grid-flow-col" aria-label="Review stages">
+        {stages.map((stage) => {
+          const complete = isDone(stage.status);
+          const current = !complete && stage.stage === revision.current_stage;
+          const person = complete ? (stage.decided_by?.name ?? stage.assigned_reviewer?.name) : stage.assigned_reviewer?.name;
+          return (
+            <li key={stage.id ?? stage.stage} aria-current={current ? "step" : undefined} className="min-w-0">
+              <span
+                className={`block h-1.5 rounded-full ${
+                  complete ? "bg-brand-600 dark:bg-brand-400" : current ? "bg-sky-500 dark:bg-sky-400" : "bg-slate-200 dark:bg-white/10"
+                }`}
+              />
+              <span className={`mt-2 block text-sm font-semibold ${complete || current ? "text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400"}`}>
+                {stageName(stage.stage)}
+              </span>
+              <span className="block truncate text-xs leading-5 text-slate-500 dark:text-slate-400" title={person ?? undefined}>
+                {stage.status === "SKIPPED" ? "Skipped" : complete ? `Approved${person ? ` by ${person}` : ""}` : person ? `With ${person}` : current ? "Waiting for a reviewer" : "Not started"}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function ActionBar({
   actions,
   acting,
-  onSubmit,
-  onWithdraw,
-  onDiscard,
   onClaim,
   onAssign,
-  onDecision,
-  onForceApprove,
-  onOverrideRisk,
-  onPublish,
+  onOpen,
 }: {
   actions: Set<RevisionAction>;
   acting: string | null;
-  onSubmit: () => void;
-  onWithdraw: () => void;
-  onDiscard: () => void;
   onClaim: () => void;
   onAssign: () => void;
-  onDecision: (decision: DecisionValue) => void;
-  onForceApprove: () => void;
-  onOverrideRisk: () => void;
-  onPublish: () => void;
+  onOpen: (action: RevisionDialogAction) => void;
 }) {
-  const buttons: { action: RevisionAction; label: string; onClick: () => void; tone?: "primary" | "danger" }[] = [
-    { action: "SUBMIT", label: "Submit", onClick: onSubmit, tone: "primary" },
-    { action: "WITHDRAW", label: "Withdraw", onClick: onWithdraw },
-    { action: "DISCARD", label: "Discard", onClick: onDiscard, tone: "danger" },
-    { action: "CLAIM", label: "Claim", onClick: onClaim, tone: "primary" },
-    { action: "ASSIGN_REVIEWER", label: "Assign", onClick: onAssign },
-    { action: "APPROVE", label: "Approve", onClick: () => onDecision("APPROVED"), tone: "primary" },
-    { action: "APPROVE_WITH_MINOR_CHANGES", label: "Minor changes", onClick: () => onDecision("APPROVED_WITH_MINOR_CHANGES") },
-    { action: "RETURN_FOR_REVISION", label: "Return", onClick: () => onDecision("RETURNED_FOR_REVISION") },
-    { action: "REJECT", label: "Reject", onClick: () => onDecision("REJECTED"), tone: "danger" },
-    { action: "ESCALATE", label: "Escalate", onClick: () => onDecision("ESCALATED") },
-    { action: "FORCE_APPROVE", label: "Force approve", onClick: onForceApprove },
-    { action: "OVERRIDE_RISK", label: "Risk", onClick: onOverrideRisk },
-    { action: "PUBLISH", label: "Publish", onClick: onPublish, tone: "primary" },
-  ];
-  const visible = buttons.filter((button) => actions.has(button.action));
+  const open = (action: RevisionDialogAction) => () => onOpen(action);
+  const more: MenuItem[] = [];
+  if (actions.has("ASSIGN_REVIEWER")) more.push({ label: "Assign a reviewer", icon: UserPlus, onSelect: onAssign });
+  if (actions.has("ESCALATE")) more.push({ label: "Escalate", icon: ArrowUpCircle, onSelect: open("ESCALATE") });
+  if (actions.has("OVERRIDE_RISK")) more.push({ label: "Change risk level", icon: ShieldCheck, onSelect: open("OVERRIDE_RISK") });
+  if (actions.has("WITHDRAW")) more.push({ label: "Withdraw", icon: Undo2, onSelect: open("WITHDRAW") });
+  const risky: MenuItem[] = [];
+  if (actions.has("FORCE_APPROVE")) risky.push({ label: "Force approve", icon: ShieldAlert, onSelect: open("FORCE_APPROVE"), danger: true });
+  if (actions.has("REJECT")) risky.push({ label: "Reject", icon: XCircle, onSelect: open("REJECT"), danger: true });
+  if (actions.has("DISCARD")) risky.push({ label: "Discard", icon: Trash2, onSelect: open("DISCARD"), danger: true });
+  if (more.length && risky.length) more.push("separator");
+  more.push(...risky);
 
   return (
-    <div className="flex flex-wrap gap-2 lg:justify-end">
-      {visible.map((button) => (
-        <button
-          key={button.action}
-          type="button"
-          onClick={button.onClick}
-          disabled={!!acting}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold disabled:opacity-60 ${
-            button.tone === "primary"
-              ? "bg-brand-600 text-white"
-              : button.tone === "danger"
-                ? "bg-red-600 text-white"
-                : "border border-slate-200 text-slate-700 dark:border-ink-line dark:text-slate-200"
-          }`}
-        >
-          {acting === button.action && <IconSpinner />}
-          {button.label}
-        </button>
-      ))}
+    <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+      {actions.has("CLAIM") && (
+        <Button variant="outline" icon={Hand} loading={acting === "CLAIM"} onClick={onClaim}>
+          Claim
+        </Button>
+      )}
+      {actions.has("RETURN_FOR_REVISION") && (
+        <Button variant="outline" icon={CornerUpLeft} onClick={open("RETURN_FOR_REVISION")}>
+          Return
+        </Button>
+      )}
+      {actions.has("APPROVE_WITH_MINOR_CHANGES") && (
+        <Button variant="outline" icon={ListChecks} onClick={open("APPROVE_WITH_MINOR_CHANGES")}>
+          Approve with changes
+        </Button>
+      )}
+      {actions.has("SUBMIT") && (
+        <Button icon={Send} onClick={open("SUBMIT")}>
+          Submit for review
+        </Button>
+      )}
+      {actions.has("APPROVE") && (
+        <Button icon={CheckCircle2} onClick={open("APPROVE")}>
+          Approve
+        </Button>
+      )}
+      {actions.has("PUBLISH") && (
+        <Button icon={Rocket} onClick={open("PUBLISH")}>
+          Publish
+        </Button>
+      )}
+      {more.length > 0 && <Menu items={more} trigger={<Button variant="outline" iconOnly icon={MoreHorizontal} aria-label="More actions" />} />}
     </div>
   );
+}
+
+const ENUM_VALUE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+
+/** A changed value in words: no JSON unless it's a structure that has no plain form. */
+function readableValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string") return value.length > 3 && ENUM_VALUE.test(value) ? humanize(value) : value.replace(/<[^>]+>/g, " ").trim();
+  if (Array.isArray(value)) {
+    return value
+      .map((entry) => {
+        if (entry && typeof entry === "object" && "text" in entry) {
+          const option = entry as { text?: unknown; is_correct?: unknown };
+          return `${readableValue(option.text)}${option.is_correct ? " (correct)" : ""}`;
+        }
+        return readableValue(entry);
+      })
+      .filter(Boolean)
+      .join("\n");
+  }
+  return typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
+}
+
+/** What changed, one row per field, skipping fields that are empty on both sides. */
+function ChangedFields({ change }: { change: RevisionDiffChange }) {
+  const asRecord = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+  const before = asRecord(change.before);
+  const after = asRecord(change.after);
+  const rows = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .map((field) => ({ field, from: readableValue(before[field]), to: readableValue(after[field]) }))
+    .filter((row) => row.from !== row.to);
+  if (!rows.length) return null;
+
+  return (
+    <dl className="mt-3 divide-y divide-slate-100 dark:divide-ink-line">
+      {rows.map(({ field, from, to }) => (
+        <div key={field} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4">
+          <dt className="text-slate-500 dark:text-slate-400">{fieldLabel(field)}</dt>
+          <dd className="min-w-0 whitespace-pre-wrap break-words leading-6 text-slate-900 dark:text-slate-100">
+            {from && (
+              <del className="mb-1 block text-slate-500 decoration-slate-400/60 dark:text-slate-400">
+                <span className="sr-only">Before: </span>
+                {from}
+              </del>
+            )}
+            {to ? (
+              <ins className="block no-underline">
+                <span className="sr-only">After: </span>
+                {to}
+              </ins>
+            ) : (
+              <span className="text-slate-500 dark:text-slate-400">Removed</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function fieldLabel(field: string): string {
+  const words = field.replace(/_/g, " ").replace(/\burl\b/g, "link");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function JsonBox({ title, value, large = false }: { title: string; value: unknown; large?: boolean }) {

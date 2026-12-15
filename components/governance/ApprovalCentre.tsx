@@ -24,6 +24,7 @@ import {
   SkeletonRows,
 } from "./GovernanceUtils";
 import { CourseSearchSelect, type SelectedCourse } from "./SearchSelects";
+import { useGovernanceSettings } from "./ApprovalModeCard";
 
 const PAGE_SIZE = 20;
 const VIEW_STORAGE_KEY = "approval-centre:view";
@@ -158,6 +159,8 @@ export function ApprovalCentre({ initialView }: { initialView?: string }) {
   }
 
   const isAdmin = counts.data?.all_open !== undefined && counts.data?.all_open !== null;
+  // Only admins may read (and change) the approval rules.
+  const settings = useGovernanceSettings(isAdmin);
   const rows = list.data?.items ?? [];
   const awaiting = counts.data?.awaiting_me ?? 0;
   const overdue = counts.data?.overdue ?? 0;
@@ -196,6 +199,15 @@ export function ApprovalCentre({ initialView }: { initialView?: string }) {
         </button>
         </div>
       </div>
+
+      {settings.data?.allow_single_approver && (
+        <p className="-mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+          One-person approval is on: anyone with the right roles can approve every stage, including their own work.{" "}
+          <Link href="/dashboard/staff-roles" className="font-semibold text-brand-600 no-underline hover:underline dark:text-brand-400">
+            Change this
+          </Link>
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {queues.map((q) => {

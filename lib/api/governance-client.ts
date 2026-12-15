@@ -11,6 +11,8 @@ import type {
   AuditLogEntry,
   GovernanceRevision,
   GovernanceRole,
+  GovernanceSettings,
+  StaffRoleBulkGrantResult,
   PaginatedResult,
   PermissionSummary,
   RevisionComment,
@@ -116,26 +118,37 @@ export async function listStaffMembers(params: {
   return toPaginated(res, query.page, query.page_size);
 }
 
-export async function grantStaffRole(payload: {
+export async function grantStaffRoles(payload: {
   user_id: string;
-  role: GovernanceRole;
-  course_id?: string | null;
+  roles: GovernanceRole[];
+  /** Grant every role on each of these courses; empty means the whole platform. */
+  course_ids: string[];
   reason?: string | null;
   expires_at?: string | null;
-}): Promise<StaffRoleAssignment> {
-  const res = await request<StaffRoleAssignment>("/api/admin/staff-roles", {
+}): Promise<StaffRoleBulkGrantResult> {
+  const res = await request<StaffRoleBulkGrantResult>("/api/admin/staff-roles/bulk", { method: "POST", body: payload });
+  return res.data;
+}
+
+export async function revokeStaffRoles(assignmentIds: string[], reason?: string): Promise<StaffRoleAssignment[]> {
+  const res = await request<StaffRoleAssignment[]>("/api/admin/staff-roles/bulk-revoke", {
     method: "POST",
-    body: payload,
+    body: { assignment_ids: assignmentIds, reason: reason?.trim() || undefined },
   });
   return res.data;
 }
 
-export async function revokeStaffRole(assignmentId: string, reason?: string): Promise<StaffRoleAssignment> {
-  const res = await request<StaffRoleAssignment>(`/api/admin/staff-roles/${assignmentId}/revoke`, {
-    method: "POST",
-    body: { reason: reason?.trim() || undefined },
-  });
-  return res.data;
+export async function getGovernanceSettings(): Promise<GovernanceSettings> {
+  const res = await request<GovernanceSettings>("/api/governance/settings");
+  return { ...res.data, full_approvers: res.data.full_approvers ?? [] };
+}
+
+export async function updateGovernanceSettings(payload: {
+  allow_single_approver: boolean;
+  reason?: string;
+}): Promise<GovernanceSettings> {
+  const res = await request<GovernanceSettings>("/api/governance/settings", { method: "PATCH", body: payload });
+  return { ...res.data, full_approvers: res.data.full_approvers ?? [] };
 }
 
 export async function getApprovalCentreCounts(): Promise<ApprovalCentreCounts> {
@@ -281,6 +294,7 @@ export async function decideRevision(
     conditions?: string[];
     escalate_to?: RiskLevel;
     flags?: string[];
+    return_to?: "PREVIOUS_REVIEWER" | "AUTHOR";
   },
 ): Promise<GovernanceRevision> {
   const res = await request<GovernanceRevision>(`/api/governance/revisions/${id}/decision`, {

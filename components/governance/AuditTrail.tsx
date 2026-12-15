@@ -12,9 +12,10 @@ import { CourseSearchSelect, type SelectedCourse } from "./SearchSelects";
 
 const PAGE_SIZE = 25;
 
-type EntityFilter = "" | "COURSE_REVISION" | "COURSE_VERSION" | "STAFF_ROLE" | "ESSAY_MARK";
+type EntityFilter = "" | "COURSE_REVISION" | "COURSE_VERSION" | "STAFF_ROLE" | "ESSAY_MARK" | "GOVERNANCE_SETTINGS";
 
 function actionTone(action: string): "gray" | "green" | "amber" | "red" | "blue" {
+  if (action.startsWith("SINGLE_APPROVER")) return "amber";
   if (action.includes("REJECT") || action.includes("ARCHIVE") || action.includes("REVOKE")) return "red";
   if (action.includes("RETURN") || action.includes("WITHDRAW") || action.includes("DISCARD")) return "amber";
   if (action.includes("APPROV") || action.includes("PUBLISH") || action.includes("GRANT")) return "green";
@@ -23,6 +24,8 @@ function actionTone(action: string): "gray" | "green" | "amber" | "red" | "blue"
 }
 
 function actionLabel(action: string): string {
+  if (action === "SINGLE_APPROVER_ENABLED") return "One-person approval turned on";
+  if (action === "SINGLE_APPROVER_DISABLED") return "One-person approval turned off";
   return humanize(action.replace(/^DECISION_/, ""));
 }
 
@@ -78,6 +81,7 @@ export function AuditTrail() {
               { value: "COURSE_VERSION", label: "Versions" },
               { value: "STAFF_ROLE", label: "Roles" },
               { value: "ESSAY_MARK", label: "Marks" },
+              { value: "GOVERNANCE_SETTINGS", label: "Settings" },
             ]}
           />
           <div className="lg:ml-auto lg:w-64">
@@ -119,7 +123,15 @@ export function AuditTrail() {
                       <Badge tone={actionTone(entry.action)}>{actionLabel(entry.action)}</Badge>
                       <span className="text-xs text-slate-500 dark:text-slate-400">{humanize(entry.entity_type)}</span>
                       {entry.version_label && <span className="text-xs text-slate-400">v{entry.version_label}</span>}
+                      {!!entry.metadata_json?.single_approver && <Badge tone="amber">No second person</Badge>}
                     </div>
+                    {entry.entity_type === "STAFF_ROLE" && typeof entry.metadata_json?.role === "string" && (
+                      <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
+                        {humanize(entry.metadata_json.role)}
+                        {entry.subject?.name ? ` for ${entry.subject.name}` : ""}
+                        {entry.course_id ? "" : " on every course"}
+                      </p>
+                    )}
                     {entry.course_title && (
                       <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
                         {href ? (

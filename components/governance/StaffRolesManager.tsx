@@ -4,17 +4,21 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api/client";
-import { listStaffMembers, revokeStaffRole } from "@/lib/api/governance-client";
+import { listStaffMembers, revokeStaffRoles } from "@/lib/api/governance-client";
 import type { GovernanceRole, StaffMemberRoles, StaffRoleAssignment, StaffRoleStatus } from "@/lib/api/governance.types";
 import { Modal } from "@/components/generic/ui/Modal";
 import { Pagination } from "@/components/generic/ui/Pagination";
 import { IconPlus, IconSearch, IconSpinner, IconUsers, IconX } from "@/components/dashboard/icons";
 import {
+  approvalRoles,
   Avatar,
+  Badge,
   daysUntil,
   DashboardCard,
   formatDate,
   humanize,
+  isActiveGrant,
+  listNames,
   relativeTime,
   roleDetails,
   roleOptions,
@@ -24,6 +28,7 @@ import {
 import { GrantRoleDrawer, type GrantPreset } from "./GrantRoleDrawer";
 import { CourseSearchSelect, type SelectedCourse } from "./SearchSelects";
 import { Select } from "@/components/ui/select";
+import { ApprovalModeCard, governanceSettingsKey, useGovernanceSettings } from "./ApprovalModeCard";
 
 const PAGE_SIZE = 20;
 const EXPIRING_SOON_DAYS = 14;
@@ -45,7 +50,9 @@ export function StaffRolesManager() {
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [preset, setPreset] = useState<GrantPreset | undefined>();
-  const [revoking, setRevoking] = useState<StaffRoleAssignment | null>(null);
+  const [revoking, setRevoking] = useState<StaffRoleAssignment[]>([]);
+  const settings = useGovernanceSettings();
+  const fullApprovers = new Set((settings.data?.full_approvers ?? []).map((p) => p.id));
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -98,9 +105,9 @@ export function StaffRolesManager() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Staff Roles</h1>
+          <h1 className="font-display text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Staff roles</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Who can author, review, approve and publish — platform-wide or per course.
+            Choose who can write, review, approve and publish, on every course or only some.
           </p>
         </div>
         <button
@@ -109,13 +116,15 @@ export function StaffRolesManager() {
           className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700 sm:self-auto"
         >
           <IconPlus />
-          Grant role
+          Assign roles
         </button>
       </div>
 
+      <ApprovalModeCard onAssignApprover={() => openGrant({ roles: approvalRoles })} />
+
       <DashboardCard className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-ink-line">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
             <div className="relative lg:w-64 lg:shrink-0">
               <IconSearch className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -147,7 +156,7 @@ export function StaffRolesManager() {
                 onChange={resetPage(setStatus)}
                 options={[
                   { value: "ACTIVE", label: "Active" },
-                  { value: "REVOKED", label: "Revoked" },
+                  { value: "REVOKED", label: "Removed" },
                   { value: "ALL", label: "All" },
                 ]}
               />
@@ -178,7 +187,7 @@ export function StaffRolesManager() {
             </div>
             <p className="font-bold text-slate-900 dark:text-white">{hasFilters ? "No matches" : "No staff roles yet"}</p>
             <p className="max-w-sm text-sm text-slate-500 dark:text-slate-400">
-              {hasFilters ? "Try a different search or clear the filters." : "Grant your first reviewer or approver to start the approval workflow."}
+              {hasFilters ? "Try a different search or clear the filters." : "Assign your first reviewer or approver to start the approval workflow."}
             </p>
             {hasFilters ? (
               <button type="button" onClick={clearFilters} className="mt-1 text-sm font-bold text-brand-600 dark:text-brand-400">
@@ -186,7 +195,7 @@ export function StaffRolesManager() {
               </button>
             ) : (
               <button type="button" onClick={() => openGrant()} className="mt-1 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white">
-                <IconPlus /> Grant role
+                <IconPlus /> Assign roles
               </button>
             )}
           </div>
@@ -196,13 +205,14 @@ export function StaffRolesManager() {
               <MemberRow
                 key={member.user.id}
                 member={member}
+                approvesEveryStage={fullApprovers.has(member.user.id)}
                 onGrant={(courseRef) =>
                   openGrant({
                     user: { id: member.user.id, name: member.user.name, email: member.user.email, userType: member.user.user_type },
                     course: courseRef ?? null,
                   })
                 }
-                onRevoke={(grant) => setRevoking({ ...grant, user: grant.user ?? { id: member.user.id, name: member.user.name } })}
+                onRevoke={(grants) => setRevoking(grants.map((g) => ({ ...g, user: g.user ?? { id: member.user.id, name: member.user.name } })))}
               />
             ))}
           </ul>
@@ -218,11 +228,12 @@ export function StaffRolesManager() {
       <GrantRoleDrawer open={drawerOpen} onOpenChange={setDrawerOpen} preset={preset} />
 
       <RevokeModal
-        item={revoking}
-        onClose={() => setRevoking(null)}
+        items={revoking}
+        onClose={() => setRevoking([])}
         onDone={() => {
-          setRevoking(null);
+          setRevoking([]);
           queryClient.invalidateQueries({ queryKey: ["staff-roles"] });
+          queryClient.invalidateQueries({ queryKey: governanceSettingsKey });
         }}
       />
     </div>
@@ -252,12 +263,14 @@ function groupByScope(grants: StaffRoleAssignment[]): ScopeGroup[] {
 
 function MemberRow({
   member,
+  approvesEveryStage,
   onGrant,
   onRevoke,
 }: {
   member: StaffMemberRoles;
+  approvesEveryStage: boolean;
   onGrant: (course?: { id: string; title: string } | null) => void;
-  onRevoke: (grant: StaffRoleAssignment) => void;
+  onRevoke: (grants: StaffRoleAssignment[]) => void;
 }) {
   const { user } = member;
   const scopes = groupByScope(member.roles);
@@ -275,31 +288,51 @@ function MemberRow({
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{user.name}</p>
           <p className="truncate text-xs text-slate-500 dark:text-slate-400" title={user.email}>{user.email}</p>
-          <p className="mt-0.5 text-[0.7rem] text-slate-400 dark:text-slate-500">{summary}</p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{summary}</p>
+          {approvesEveryStage && (
+            <p className="mt-1.5">
+              <Badge tone="green">Holds every approval role</Badge>
+            </p>
+          )}
         </div>
       </div>
 
       <div className="min-w-0 space-y-2">
         {scopes.map((scope) => (
-          <div key={scope.key} className="group/scope flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
+          <div key={scope.key} className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
             <span
-              className={`shrink-0 pt-1 text-xs font-semibold sm:w-44 sm:truncate ${scope.course ? "text-slate-700 dark:text-slate-300" : "text-slate-400 dark:text-slate-500"}`}
+              className={`shrink-0 pt-1 text-xs font-semibold sm:w-44 sm:truncate ${scope.course ? "text-slate-700 dark:text-slate-300" : "text-slate-500 dark:text-slate-400"}`}
               title={scope.course?.title}
             >
-              {scope.course ? scope.course.title : "Platform-wide"}
+              {scope.course ? scope.course.title : "Every course"}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               {scope.grants.map((grant) => (
-                <RoleChip key={grant.assignment_id ?? grant.id} grant={grant} onRevoke={() => onRevoke(grant)} />
+                <RoleChip key={grant.assignment_id ?? grant.id} grant={grant} onRevoke={() => onRevoke([grant])} />
               ))}
-              <button
-                type="button"
-                onClick={() => onGrant(scope.course)}
-                className="rounded-full px-2 py-1 text-xs font-semibold text-slate-400 transition-opacity hover:bg-slate-100 hover:text-brand-600 focus:opacity-100 md:opacity-0 md:group-hover/scope:opacity-100 dark:hover:bg-slate-800 dark:hover:text-brand-400"
-                aria-label={`Add a role for ${user.name} ${scope.course ? `on ${scope.course.title}` : "platform-wide"}`}
-              >
-                + Role
-              </button>
+              <span className="whitespace-nowrap">
+                {/* The row's own button already adds roles on every course. */}
+                {scope.course && (
+                  <button
+                    type="button"
+                    onClick={() => onGrant(scope.course)}
+                    className="rounded-full px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-brand-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-brand-400"
+                    aria-label={`Add roles for ${user.name} on ${scope.course.title}`}
+                  >
+                    Add
+                  </button>
+                )}
+                {scope.grants.filter(isActiveGrant).length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => onRevoke(scope.grants.filter(isActiveGrant))}
+                    className="rounded-full px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                    aria-label={`Remove all of ${user.name}'s roles on ${scope.course ? scope.course.title : "every course"}`}
+                  >
+                    Remove all
+                  </button>
+                )}
+              </span>
             </div>
           </div>
         ))}
@@ -311,7 +344,7 @@ function MemberRow({
           onClick={() => onGrant()}
           className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 transition-colors hover:border-brand-600 hover:text-brand-600 dark:border-slate-700 dark:text-slate-200 dark:hover:border-brand-400 dark:hover:text-brand-400"
         >
-          <IconPlus /> Add role
+          <IconPlus /> Add roles
         </button>
       </div>
     </li>
@@ -328,7 +361,7 @@ function RoleChip({ grant, onRevoke }: { grant: StaffRoleAssignment; onRevoke: (
   const revokeReason = grant.revoke_reason ?? grant.revoked_reason;
 
   const note = revoked
-    ? `Revoked ${formatDate(grant.revoked_at)}${revokeReason ? ` — ${revokeReason}` : ""}`
+    ? `Removed ${formatDate(grant.revoked_at)}${revokeReason ? ` — ${revokeReason}` : ""}`
     : expired
       ? `Expired ${formatDate(grant.expires_at)}`
       : grant.expires_at
@@ -349,8 +382,8 @@ function RoleChip({ grant, onRevoke }: { grant: StaffRoleAssignment; onRevoke: (
         <button
           type="button"
           onClick={onRevoke}
-          className="ml-0.5 rounded-full p-0.5 opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
-          aria-label={`Revoke ${humanize(grant.role)}`}
+          className="ml-0.5 rounded-full p-1 opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+          aria-label={`Remove ${humanize(grant.role)}`}
         >
           <IconX size={12} />
         </button>
@@ -359,20 +392,22 @@ function RoleChip({ grant, onRevoke }: { grant: StaffRoleAssignment; onRevoke: (
   );
 }
 
-function RevokeModal({ item, onClose, onDone }: { item: StaffRoleAssignment | null; onClose: () => void; onDone: () => void }) {
+function RevokeModal({ items, onClose, onDone }: { items: StaffRoleAssignment[]; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState("");
+  const item = items[0];
+  const names = listNames(items.map((g) => humanize(g.role)));
   const revoke = useMutation({
-    mutationFn: () => revokeStaffRole(item!.assignment_id ?? item!.id, reason),
+    mutationFn: () => revokeStaffRoles(items.map((g) => g.assignment_id ?? g.id), reason),
     onSuccess: () => {
-      toast.success(`${humanize(item?.role)} revoked.`);
+      toast.success(items.length > 1 ? `${items.length} roles removed.` : `${names} removed.`);
       setReason("");
       onDone();
     },
-    onError: (error) => toast.error(error instanceof ApiError ? error.message : "Failed to revoke role."),
+    onError: (error) => toast.error(error instanceof ApiError ? error.message : "Couldn't remove the role."),
   });
 
   return (
-    <Modal isOpen={!!item} onClose={onClose} title="Revoke access?" maxWidth="md">
+    <Modal isOpen={!!item} onClose={onClose} title={items.length > 1 ? `Remove ${items.length} roles?` : "Remove this role?"} maxWidth="md">
       {item && (
         <form
           className="flex flex-col gap-4"
@@ -383,8 +418,8 @@ function RevokeModal({ item, onClose, onDone }: { item: StaffRoleAssignment | nu
         >
           <p className="text-sm text-slate-600 dark:text-slate-400">
             <strong className="text-slate-900 dark:text-white">{item.user?.name ?? "This person"}</strong> will immediately lose{" "}
-            <strong className="text-slate-900 dark:text-white">{humanize(item.role)}</strong>{" "}
-            {item.course?.title ? <>on {item.course.title}</> : "platform-wide"}.
+            <strong className="text-slate-900 dark:text-white">{names}</strong>{" "}
+            {item.course?.title ? <>on {item.course.title}</> : "on every course"}.
           </p>
           <div>
             <label htmlFor="revoke-reason" className="text-sm font-semibold text-slate-700 dark:text-slate-300">
@@ -409,7 +444,7 @@ function RevokeModal({ item, onClose, onDone }: { item: StaffRoleAssignment | nu
               className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
             >
               {revoke.isPending && <IconSpinner />}
-              Revoke
+              {items.length > 1 ? "Remove roles" : "Remove role"}
             </button>
           </div>
         </form>

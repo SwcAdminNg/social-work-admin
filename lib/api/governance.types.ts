@@ -126,6 +126,22 @@ export interface StaffMemberRoles {
   course_count: number;
 }
 
+/** Result of granting several roles at once (POST /admin/staff-roles/bulk). */
+export interface StaffRoleBulkGrantResult {
+  granted: StaffRoleAssignment[];
+  already_held: StaffRoleAssignment[];
+}
+
+/** Admin-controlled approval rules (GET/PATCH /governance/settings). */
+export interface GovernanceSettings {
+  governance_enabled: boolean;
+  /** One person may approve every stage, own work included, if they hold the roles. */
+  allow_single_approver: boolean;
+  updated_at?: string | null;
+  updated_by?: PersonRef | null;
+  full_approvers: PersonRef[];
+}
+
 export interface PermissionSummary {
   course_id?: string | null;
   governance_enabled: boolean;
@@ -196,6 +212,8 @@ export interface AuditLogEntry {
   occurred_at: string;
   actor_id?: string | null;
   actor?: PersonRef | null;
+  /** Staff role entries: whose role changed. */
+  subject?: PersonRef | null;
   actor_permissions?: string[];
   entity_type: string;
   entity_id: string;
@@ -231,9 +249,14 @@ export interface GovernanceRevision {
   reason?: string | null;
   stages?: RevisionStage[];
   contributors?: PersonRef[];
-  open_conditions?: string[];
+  open_conditions?: unknown[];
   available_actions?: RevisionAction[];
   blocked_reason?: string | null;
+  /** One person may currently approve every stage, own work included. */
+  single_approver_allowed?: boolean;
+  previous_stage?: string | null;
+  previous_reviewer?: PersonRef | null;
+  risk_flags?: string[];
   created_at?: string | null;
   submitted_at?: string | null;
   updated_at?: string | null;
@@ -320,10 +343,10 @@ export interface EssayMark {
   course_id?: string;
   course_title?: string | null;
   user_id?: string;
-  student?: PersonRef | null;
+  learner?: PersonRef | null;
   marker?: PersonRef | null;
   moderator?: PersonRef | null;
-  approver?: PersonRef | null;
+  approved_by?: PersonRef | null;
   status: string;
   score?: number | null;
   feedback?: string | null;
@@ -333,7 +356,14 @@ export interface EssayMark {
   final_feedback?: string | null;
   recommendation?: "PASS" | "FAIL" | null;
   available_actions?: MarkAction[];
-  history?: unknown[];
+  submitted_for_moderation_at?: string | null;
+  moderation_note?: string | null;
+  moderated_at?: string | null;
+  disputed?: boolean;
+  dispute_note?: string | null;
+  approved_at?: string | null;
+  approval_note?: string | null;
+  published_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }
