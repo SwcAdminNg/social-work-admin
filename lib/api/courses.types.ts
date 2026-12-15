@@ -53,6 +53,7 @@ export interface Course {
   price: number | null;
   thumbnail_url: string | null;
   instructor_id: string;
+  is_coming_soon?: boolean;
   is_published: boolean;
   is_exclusive: boolean;
   average_rating?: number;

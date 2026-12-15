@@ -202,7 +202,8 @@ function CoverCard() {
     }
     try {
       await uploadToSignedUrl(target.upload_url, file, setProgress);
-      // The backend records the new URL when it issues the upload link; re-fetch so every view updates.
+      // Switch to the new picture only now that it exists, so nobody sees a broken one.
+      await run(() => updateResource(resourceId, { thumbnail_url: target.thumbnail_url }), { refresh: false, silent: true });
       await refresh();
       toast.success("Cover image updated");
     } catch (err) {

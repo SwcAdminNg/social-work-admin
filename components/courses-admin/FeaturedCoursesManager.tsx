@@ -100,12 +100,14 @@ function FeaturedRow({
       <div className="flex items-center gap-2 flex-shrink-0">
         <span
           className={`inline-flex items-center px-2 py-0.5 rounded text-[0.65rem] font-bold uppercase tracking-wider ${
-            course.is_published
+            course.is_coming_soon
+              ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+              : course.is_published
               ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400"
               : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-500"
           }`}
         >
-          {course.is_published ? "Published" : "Draft"}
+          {course.is_coming_soon ? "Coming Soon" : course.is_published ? "Published" : "Draft"}
         </span>
         <button
           type="button"

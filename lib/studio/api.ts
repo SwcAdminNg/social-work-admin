@@ -205,11 +205,16 @@ export const studioApi = {
   createCourse: (payload: CoursePayload) => post<Course>("/courses", payload),
   updateCourse: (id: string, payload: CoursePayload) => patch<Course>(`/courses/${id}`, payload),
   deleteCourse: (id: string) => del(`/courses/${id}`),
+  /** Only returns the link: save thumbnail_url on the course once the upload has finished. */
   thumbnailUploadUrl: (courseId: string, file: File) =>
     post<{ upload_url: string; thumbnail_url: string }>(`/courses/manage/${courseId}/thumbnail-upload-url`, {
       file_name: file.name,
       content_type: file.type || "image/png",
+      activate: false,
     }),
+  /** Announce an unfinished course publicly (no lessons shown, no enrolment), or stop. */
+  setComingSoon: (id: string, isComingSoon: boolean) =>
+    patch<Course>(`/courses/${id}/coming-soon${qs({ is_coming_soon: isComingSoon })}`),
   /** Legacy publish toggle — used only when governance is switched off (§14). */
   setPublished: (id: string, isPublished: boolean) =>
     patch<Course>(`/courses/${id}/publish${qs({ is_published: isPublished })}`),

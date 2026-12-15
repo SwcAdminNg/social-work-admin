@@ -103,7 +103,8 @@ export async function getThumbnailUploadUrl(
 ): Promise<{ upload_url: string; thumbnail_url: string }> {
   const res = await request<{ upload_url: string; thumbnail_url: string }>(
     `/${resourceId}/thumbnail-upload-url`,
-    { method: "POST", body: payload },
+    // Only returns the link: save thumbnail_url on the resource once the upload has finished.
+    { method: "POST", body: { ...payload, activate: false } },
   );
   return res.data;
 }

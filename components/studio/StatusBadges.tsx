@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, CircleDashed, Clock3, GitBranch, Shield, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, Clock3, GitBranch, Hourglass, Shield, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/primitives";
 import { DIFF_OP, LIFECYCLE, RISK, isInReview, revisionStatus } from "@/lib/studio/labels";
 import type { DiffOp, Lifecycle, Risk } from "@/lib/studio/types";
@@ -10,6 +10,14 @@ export function LifecycleBadge({ lifecycle, size }: { lifecycle?: string | null;
   return (
     <Badge tone={l.tone} dot pulse={lifecycle === "PUBLISHED"} size={size}>
       {l.label}
+    </Badge>
+  );
+}
+
+export function ComingSoonBadge({ size }: { size?: "xs" | "sm" }) {
+  return (
+    <Badge tone="info" icon={Hourglass} size={size} title="Listed on the site as Coming Soon. Nobody can enrol yet.">
+      Coming Soon
     </Badge>
   );
 }

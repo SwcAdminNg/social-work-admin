@@ -14,6 +14,24 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
+        hostname: "pub-5f5431947c0e4bc29fd8887271e827e1.r2.dev",
+        port: "",
+        pathname: "/courses/**",
+      },
+      {
+        protocol: "https",
+        hostname: "pub-5f5431947c0e4bc29fd8887271e827e1.r2.dev",
+        port: "",
+        pathname: "/certificate-templates/**",
+      },
+      {
+        protocol: "https",
+        hostname: "pub-5f5431947c0e4bc29fd8887271e827e1.r2.dev",
+        port: "",
+        pathname: "/resources/**",
+      },
+      {
+        protocol: "https",
         hostname: "imgs.search.brave.com",
         port: "",
         pathname: "/**",

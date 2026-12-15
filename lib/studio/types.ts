@@ -139,6 +139,8 @@ export type Course = {
   thumbnail_url?: string | null;
   instructor_id?: string;
   is_published?: boolean;
+  /** Listed publicly as "Coming Soon": visible, but closed to enrolment and purchase. */
+  is_coming_soon?: boolean;
   is_exclusive?: boolean;
   is_featured?: boolean;
   average_rating?: number;

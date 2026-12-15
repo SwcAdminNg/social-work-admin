@@ -225,6 +225,8 @@ function CoverImage({ blocked }: { blocked: boolean }) {
     }
     try {
       await uploadToSignedUrl(target.upload_url, file, setProgress);
+      // Switch to the new picture only now that it exists, so learners never see a broken one.
+      await run(() => studioApi.updateCourse(courseId, { thumbnail_url: target.thumbnail_url }), { refresh: false, silent: true });
       await refresh();
       toast.success("Cover image updated");
     } catch (err) {
